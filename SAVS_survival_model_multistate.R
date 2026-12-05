@@ -17,10 +17,10 @@ library(anytime)
 mySeed <- 0
 set.seed(mySeed)
 
-# We will start by building a simpleCormack Jolly Seber model for Kent Island Savannah sparrows
-# We will not have distinct states for the breeding status of individuals 
-# But we will have time varying survival and detection probabilities 
-# For now we will assume that the interval between resighting efforts is constant, even though it is not always 
+# This model is a multi-state cormack jolly seber model that estimates the survival of kent island Savannah sparrows 
+# We model transitions between all 5 stages of the breeding season
+# We  also model a state-varying resighting probability
+# We do not distinnguish males and females
 
 # Set local repository in which to store data ----
 local_data <- "C:/Users/Jelan/OneDrive/Desktop/University/University of Guelph/PhD_Thesis/Data"
@@ -37,12 +37,12 @@ detec_hist_fill <- detec_hist %>% complete(date, nesting(likely_band), fill = li
   fill(surveyor, start_time, end_time, precip, cloud_cover, wind, fog, Site, .direction = "down") %>%
   ungroup() %>%
   # add 1s and 2s to indicate whether an individual was resighted 
-  mutate(sighted = case_when(is.na(band_as_seen) ~ 0,
-                             !is.na(band_as_seen) & state == "prebreeding" ~1,
-                             !is.na(band_as_seen) & state == "preparation" ~2,
-                             !is.na(band_as_seen) & state == "nestling care" ~3,
-                             !is.na(band_as_seen) & state =="fledgling care" ~4,
-                             !is.na(band_as_seen) & state == "postbreeding" ~5,))
+  mutate(sighted = case_when(is.na(state) ~ 0,
+                             state == "prebreeding" ~1,
+                             state == "preparation" ~2,
+                             state == "nestling care" ~3,
+                             state =="fledgling care" ~4,
+                             state == "postbreeding" ~5,))
 
 # We convert our data to a resighting matrix ---- 
 y <- detec_hist_fill %>% select(date, sighted, likely_band) %>% group_by(date) %>% 
@@ -96,19 +96,19 @@ multistate <- nimbleCode({
   # Transition probabilities conditional on survival
   
   # Pre-breeding: remain or move to preparation
-  psi1[1:2] ~ ddirch(alpha[1:2])
+  psi1[1:5] ~ ddirch(alpha[1:5])
   
   # Preparation: remain, progress, or move to post-breeding
-  psi2[1:3] ~ ddirch(alpha[1:3])
+  psi2[1:5] ~ ddirch(alpha[1:5])
   
-  # Nestling care: move to preparation, remain, progress, or post-breeding
-  psi3[1:4] ~ ddirch(alpha[1:4])
+  # Nestling care: move to preparation, remain, fledgling care, or post-breeding
+  psi3[1:5] ~ ddirch(alpha[1:5])
   
-  # Fledgling care: move to preparation, remain, or post-breeding
-  psi4[1:3] ~ ddirch(alpha[1:3])
-  
+  # Fledgling care: move to preparation, remain, nestling care, preparation, or post-breeding
+  psi4[1:5] ~ ddirch(alpha[1:5])
+
   # Post-breeding: remain or move to pre-breeding
-  psi5[1:2] ~ ddirch(alpha[1:2])
+  psi5[1:5] ~ ddirch(alpha[1:5])
   
   # Resighting probability (numbers here follow survival probabilities)
   
@@ -178,41 +178,41 @@ multistate <- nimbleCode({
   # Pre-breeding
   gamma[1,1] <- phi1 * psi1[1]
   gamma[1,2] <- phi1 * psi1[2]
-  gamma[1,3] <- 0
-  gamma[1,4] <- 0
-  gamma[1,5] <- 0
+  gamma[1,3] <- phi1 * psi1[3]
+  gamma[1,4] <- phi1 * psi1[4]
+  gamma[1,5] <- phi1 * psi1[5]
   gamma[1,6] <- 1 - phi1
   
   # Preparation
-  gamma[2,1] <- 0
-  gamma[2,2] <- phi2 * psi2[1]
-  gamma[2,3] <- phi2 * psi2[2]
-  gamma[2,4] <- 0
-  gamma[2,5] <- phi2 * psi2[3]
+  gamma[2,1] <- phi2 * psi2[1]
+  gamma[2,2] <- phi2 * psi2[2]
+  gamma[2,3] <- phi2 * psi2[3]
+  gamma[2,4] <- phi2 * psi2[4]
+  gamma[2,5] <- phi2 * psi2[5]
   gamma[2,6] <- 1 - phi2
   
   # Nestling care
-  gamma[3,1] <- 0
-  gamma[3,2] <- phi3 * psi3[1]
-  gamma[3,3] <- phi3 * psi3[2]
-  gamma[3,4] <- phi3 * psi3[3]
-  gamma[3,5] <- phi3 * psi3[4]
+  gamma[3,1] <- phi3 * psi3[1]
+  gamma[3,2] <- phi3 * psi3[2]
+  gamma[3,3] <- phi3 * psi3[3]
+  gamma[3,4] <- phi3 * psi3[4]
+  gamma[3,5] <- phi3 * psi3[5]
   gamma[3,6] <- 1 - phi3
   
   # Fledgling care
-  gamma[4,1] <- 0
-  gamma[4,2] <- phi4 * psi4[1]
-  gamma[4,3] <- 0
-  gamma[4,4] <- phi4 * psi4[2]
-  gamma[4,5] <- phi4 * psi4[3]
+  gamma[4,1] <- phi4 * psi4[1]
+  gamma[4,2] <- phi4 * psi4[2]
+  gamma[4,3] <- phi4 * psi4[3]
+  gamma[4,4] <- phi4 * psi4[4]
+  gamma[4,5] <- phi4 * psi4[5]
   gamma[4,6] <- 1 - phi4
   
   # Post-breeding
-  gamma[5,1] <- phi5 * psi5[2]
-  gamma[5,2] <- 0
-  gamma[5,3] <- 0
-  gamma[5,4] <- 0
-  gamma[5,5] <- phi5 * psi5[1]
+  gamma[5,1] <- phi5 * psi5[1]
+  gamma[5,2] <- phi5 * psi5[2]
+  gamma[5,3] <- phi5 * psi5[3]
+  gamma[5,4] <- phi5 * psi5[4]
+  gamma[5,5] <- phi5 * psi5[5]
   gamma[5,6] <- 1 - phi5
   
   # Dead
@@ -224,7 +224,7 @@ multistate <- nimbleCode({
   gamma[6,6] <- 1
   
   # probabilities of y(t) given z(t)
-  # (read as omega[y(t),z(t)] = omega[Observation,State])
+  # (read as omega[z(t),y(t)] = omega[Observation,State])
   
   omega[1,1] <- 1 - p1     
   omega[1,2] <- p1         
@@ -285,10 +285,13 @@ multistate <- nimbleCode({
 first <- apply(y, 1, function(x) min(which(x !=0)))
 
 # constants
+
+alpha <- c(1, 1, 1, 1, 1)
+
 my.constants <- list(first = first, 
                      K = ncol(y), 
                      N = nrow(y),
-                     alpha = c(1, 1, 1, 1))
+                     alpha = alpha)
 # data
 my.data <- list(y = y + 1)
 
@@ -307,8 +310,21 @@ rdirichlet <- function(n, alpha) {
 # initial values 
 zinits <- y
 
-# non-detections become alive in site A or B
-zinits[zinits==0] <- sample(c(1,2,3,4,5), sum(zinits==0), replace = TRUE) 
+
+# initiate birds to their most recently observed breedign state
+for (i in 1:nrow(zinits)) {
+  
+  first.i <- first[i]
+  
+  for (t in (first.i + 1):ncol(zinits)) {
+    
+    if (zinits[i,t] == 0) {
+      zinits[i,t] <- zinits[i,t-1]
+    }
+    
+  }
+}
+
 initial.values <- function(){list(phi1 = runif(1, 0, 1), 
                                   phi2 = runif(1, 0, 1),
                                   phi3 = runif(1, 0, 1), 
@@ -331,11 +347,11 @@ initial.values <- function(){list(phi1 = runif(1, 0, 1),
                                   # psi35 = runif(1, 0, 1), 
                                   # psi25 = runif(1, 0, 1), 
                                   
-                                  psi1 = as.numeric(rdirichlet(1, alpha[1:2])),
-                                  psi2 = as.numeric(rdirichlet(1, alpha[1:3])),
-                                  psi3 = as.numeric(rdirichlet(1, alpha[1:4])),
-                                  psi4 = as.numeric(rdirichlet(1, alpha[1:3])),
-                                  psi5 = as.numeric(rdirichlet(1, alpha[1:2])),
+                                  psi1 = as.numeric(rdirichlet(1, alpha[1:5])),
+                                  psi2 = as.numeric(rdirichlet(1, alpha[1:5])),
+                                  psi3 = as.numeric(rdirichlet(1, alpha[1:5])),
+                                  psi4 = as.numeric(rdirichlet(1, alpha[1:5])),
+                                  psi5 = as.numeric(rdirichlet(1, alpha[1:5])),
                                   
                               
                                   z = zinits)}
@@ -372,3 +388,11 @@ mcmc.multi.state = nimbleMCMC(code = multistate,
                               nburnin = n.burnin, 
                               nchains = n.chains,
                               dimensions = list(gamma = c(6, 6)))
+
+
+# summarize and visualize the MCMC output with the package MCMCvis
+mcmc.sm <- MCMCsummary(object = mcmc.multi.state, round = 4)
+mcmc.sm$param <- row.names(mcmc.sm)
+
+
+MCMCplot(object = mcmc.multi.state)
