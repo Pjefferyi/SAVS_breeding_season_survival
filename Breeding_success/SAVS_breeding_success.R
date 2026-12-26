@@ -13,7 +13,7 @@ local.data <- "C:/Users/Jelan/OneDrive/Desktop/University/University of Guelph/P
 ## Load Savannah sparrow nest data 
 
 ## load SAVS dataset 
-individs <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_2026_08_03/JD_individuals_20260803.csv"),
+individs <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20261216/JD_individuals_20261216.csv"),
                      col_types = cols(
                        band_id = col_character(),
                        adult_color = col_character(),
@@ -29,9 +29,9 @@ individs <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backu
                        mother_color = col_character(),
                        father_color = col_character(),
                        Notes = col_character()
-                     )) %>% mutate(banding_date= anytime(ymd(bandign_date)))
+                     )) %>% mutate(banding_date= anytime(ymd(banding_date)))
 
-morph <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_2026_08_03/JD_morphology_20260803.csv"),
+morph <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20261216/JD_morphology_20261216.csv"),
                   col_types = cols(
                     band_id = col_character(),
                     location = col_character(),
@@ -53,7 +53,7 @@ morph <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_2
                     Notes = col_character()
                   )) %>% mutate(date_measured = anytime(ymd(date_measured)))
 
-nests <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_2026_08_03/JD_nests_20260803.csv"),
+nests <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20261216/JD_nests_20261216.csv"),
                   col_types = cols(
                     nest_key = col_character(),
                     year = col_double(),

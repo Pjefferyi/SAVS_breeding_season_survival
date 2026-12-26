@@ -17,7 +17,7 @@ library(anytime)
 mySeed <- 0
 set.seed(mySeed)
 
-# We will start by building a simpleCormack Jolly Seber model for Kent Island Savannah sparrows
+# We will start by building a simple Cormack Jolly Seber model for Kent Island Savannah sparrows
 # We will not have distinct states for the breeding status of individuals 
 # But we will have time varying survival and detection probabilities 
 # For now we will assume that the interval between resighting efforts is constant, even though it is not always 
@@ -68,7 +68,6 @@ days.state <- array(
   0,
   dim = c(122, nocc - 1, 4)
 )
-
 
 # For modelling, obtain a list of sexes ----
 sex <- detec_hist %>% distinct(likely_band, sex) %>% filter(!is.na(sex)) %>%

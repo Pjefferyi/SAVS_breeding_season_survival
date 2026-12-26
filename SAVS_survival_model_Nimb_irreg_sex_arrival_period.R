@@ -69,7 +69,7 @@ sex <- detec_hist_fill %>% distinct(likely_band, sex) %>% filter(!is.na(sex)) %>
   mutate(sex = ifelse(sex == "M", 0, 1)) %>% pull(sex)
 
 ## Define stage for each resighting occasion ---
-stages <- detec_hist %>% arrange(date) %>%
+stages_p <- detec_hist %>% arrange(date) %>%
   group_by(date) %>% distinct(date,period, year) %>%
   # let's make the last interval in a year migration 
   group_by(year) %>%
@@ -79,10 +79,17 @@ stages <- detec_hist %>% arrange(date) %>%
                             period == "breeding" ~ 2,
                             period == "postbreeding" ~ 3)) %>% pull(period)
 
-# We won't need the first occasion
-stages <- stages[2:length(stages)]
+# We won't need the first occasion the survival probability (applies to intervals)
+stages_surv <- stages[2:length(stages)]
 
-# Find the first capture occasion for each individual
+# Find the first sighting of each inidviduals including outside of surveys ----
+est.arrival <- read.csv(paste0(local_data,"/breeding_survival/SAVS_first_sightings.csv"))
+
+#Check that all individuals seen in surveys have an estimated arrival
+miss.ar <- which(!(detec_hist_fill$likely_band %in% est.arrival$band_combination))
+unique(detec_hist_fill$likely_band[miss.ar])
+
+# Find the first sighting occasion for each individual during a survey
 first_sighting <- apply(y, 1, function(x) min(which(x > 0))) %>% 
   scale() %>%
   as.vector()
@@ -98,22 +105,38 @@ cjs_code <- nimbleCode({
   alpha_phi ~ dnorm(qlogis(0.999), sd = 1.5)
   
   # Occasion-specific detection probability
-  for (t in 2:n_occasions) {
-    alpha_p[t] ~ dlogis(0, 1)
-  }
+  alpha_p ~ dlogis(0, 1)
+  
+  # Survival covariates 
   
   # Period effects
   beta_period[1] <- 0
   beta_period[2] ~ dnorm(0, sd = 2)
   beta_period[3] ~ dnorm(0, sd = 2)
   
-  # Covariate effects
+  # arrival timing 
   beta_arrival ~ dnorm(0, sd = 2)
+  
+  # sex
   beta_sex_phi ~ dnorm(0, sd = 2)
-  beta_sex_p ~ dnorm(0, sd = 2)
   
   # Sex x arrival timing interaction
   beta_arrival_sex ~ dnorm(0, sd = 2)
+  
+  # Sex x period interaction
+  beta_period_sex[1] <- 0
+  beta_period_sex[2] ~ dnorm(0, sd = 2)
+  beta_period_sex[3] ~ dnorm(0, sd = 2)
+  
+  # Detection probability covariates 
+  
+  # sex 
+  beta_sex_p ~ dnorm(0, sd = 2)
+  
+  # period 
+  beta_period_p[1] <- 0
+  beta_period_p[2] ~ dnorm(0, sd = 2)
+  beta_period_p[3] ~ dnorm(0, sd = 2)
   
   # -------------------------------------------------------
   # 2. Survival and detection probabilities
@@ -125,10 +148,11 @@ cjs_code <- nimbleCode({
     for (t in f[i]:(n_occasions - 1)) {
       
       logit(phi_unit[i, t]) <- alpha_phi +
-        beta_period[period[t]] +
-        beta_arrival * arrival[i] +
-        beta_sex_phi * sex[i] +
-        beta_arrival_sex * arrival[i] * sex[i]
+        beta_period[period_phi[t]] + # effect of period 
+        beta_arrival * arrival[i] + # effect of arrival 
+        beta_sex_phi * sex[i] +# effect of sex 
+        beta_arrival_sex * arrival[i] * sex[i] + #interaction between sex and arrival 
+        beta_period_sex[period_phi[t]]  * sex[i] # interaction  between sex and period 
       
       # Adjust daily survival for interval length
       phi[i, t] <- pow(phi_unit[i, t], dt[t])
@@ -137,8 +161,9 @@ cjs_code <- nimbleCode({
     # Detection probability
     for (t in (f[i] + 1):n_occasions) {
       
-      logit(p[i, t]) <- alpha_p[t] +
-        beta_sex_p * sex[i]
+      logit(p[i, t]) <- alpha_p +
+        beta_sex_p * sex[i] + # effect of sex 
+        beta_period_p[period_p[t]] # effect of period 
     }
   }
   
@@ -170,7 +195,8 @@ first <- apply(y, 1, function(x) min(which(x > 0)))
 constants <- list(
   n_ind = nrow(y),
   n_occasions = ncol(y),
-  period = stages,
+  period_phi = stages_surv,
+  period_p = stages_p,
   arrival = first_sighting,
   sex = sex,
   dt = delta.days,
@@ -195,14 +221,14 @@ init_z <- function(y, f) {
 }
 
 # Initial values function tailored for daily base units
-inits <- inits <- function() {
+inits  <- function() {
   list(
     
     alpha_phi = rnorm(1, qlogis(0.98), 0.2),
     
-    alpha_p = c(NA, rnorm(constants$n_occasions - 1, 0, 0.3)),
+    alpha_p = rnorm(1, 0, 0.3),
     
-    beta_period = c(NA,rnorm(2, 0, 0.1)),
+    #beta_period = c(NA,rnorm(2, 0, 0.1)),
     
     beta_arrival = rnorm(1, 0, 0.1),
     
@@ -211,6 +237,10 @@ inits <- inits <- function() {
     beta_arrival_sex = rnorm(1, 0, 0.1),
     
     beta_sex_p = rnorm(1, 0, 0.1),
+    
+   # beta_period_sex = c(NA, rnorm(2, 0, 0.1)),
+    
+   # beta_period_p = c(NA, rnorm(2, 0, 0.1)),
     
     z = init_z(data$y, constants$f)
   )
@@ -221,7 +251,7 @@ data <- list(y = y)
 
 # Check model constants
 stopifnot(
-  ncol(y) == length(stages) + 1,
+  ncol(y) == length(stages_surv) + 1,
   ncol(y) - 1 == length(delta.days),
   nrow(y) == length(first),
   nrow(y) == length(first_sighting),
@@ -247,7 +277,8 @@ mcmc_out <- nimbleMCMC(
   data = data,
   inits = inits,
   monitors = c("alpha_phi", p_monitors, "beta_period", "beta_arrival",
-               "beta_sex_phi", "beta_sex_p", "beta_arrival_sex"),
+               "beta_sex_phi", "beta_arrival_sex", "beta_period_sex", "beta_sex_p", 
+               "beta_period_p"),
   niter = 40000,
   nburnin = 2000,
   nchains = 3

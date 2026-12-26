@@ -24,7 +24,7 @@ br.survey <- read_csv(paste0(local.data,"/breeding_survival/SAVS_resightings.csv
   mutate(likely_band = fct_reorder(factor(likely_band), as.numeric(rev(first_sighting))))
 
 ## Load morphological data ----
-morph <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20260929/JD_morphology_20260929.csv"),
+morph <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20261216/JD_morphology_20261216.csv"),
                   col_types = cols(
                     band_id = col_character(),
                     location = col_character(),
@@ -47,7 +47,7 @@ morph <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_2
                   )) %>% mutate(date_measured = anytime(ymd(date_measured)))
 
 ## Load Individual data ---- 
-individs <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20260929/JD_individuals_20260929.csv"),
+individs <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20261216/JD_individuals_20261216.csv"),
                      col_types = cols(
                        band_id = col_character(),
                        adult_color = col_character(),
@@ -66,7 +66,7 @@ individs <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backu
                      ))%>% mutate(banding_date = anytime(ymd(banding_date)))
 
 ## Load Nest data ----
-nests <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20260929/JD_nests_20260929.csv"),
+nests <- read_csv(paste0(local.data,"/Kent_morpho_nest_ind/SAVS_dataset_backup_20261216/JD_nests_20261216.csv"),
                   col_types = cols(
                     nest_key = col_character(),
                     year = col_double(),
@@ -102,7 +102,8 @@ fall.captures <- morph %>%
   mutate(j_date_measured = yday(date_measured)) %>%
   filter(j_date_measured >= 227 & j_date_measured < 258) %>%
   group_by(band_id) %>%
-  filter(date_measured == first(date_measured)) %>%
+  filter(date_measured == first(date_measured),
+         age_in_yrs >= 1) %>%
   mutate(coll_date = update(date_measured, month = 9, day = 1)) 
 
 # We will format these capture to match the breeding survey
@@ -110,7 +111,11 @@ fall.survey <-fall.captures %>%
   filter(color %in%  br.survey$likely_band) %>%
   select(band_id, color, coll_date) %>%
   rename(likely_band = color, date = coll_date) %>%
-  mutate(period = "postbreeding", site = "S")
+  mutate(period = "postbreeding", site = "S") %>%
+  # Add one column identifying this records as having occured in the fall
+  mutate(surveyor = "Fall capture") %>%
+  # And a band_as_seen (used to determine if a bird was seen)
+  mutate(band_as_seen = likely_band) 
 
 # merge fall captures with breeding dataset
 br.survey <- bind_rows(br.survey, fall.survey)
@@ -159,7 +164,7 @@ ggplot() +
         text = element_text(size = 15)) +
   facet_wrap(~sex)
 
-View(br.survey.ex)
+#View(br.survey.ex)
 
 # Define periods by bird ---
 
@@ -288,7 +293,7 @@ br.survey.states.f <- br.survey.ex %>%
   group_by(band_id, state_id) %>%
   mutate(start_time = min(date),
          end_time = max(date)) %>%
-  ungroup()
+  ungroup() 
 
 # Now we can assign states to males
 br.survey.states.m <- br.survey.ex %>%
@@ -340,7 +345,9 @@ br.survey.states.m <- br.survey.ex %>%
   group_by(band_id, state_id) %>%
   mutate(start_time = min(date),
          end_time = max(date)) %>%
-  ungroup()
+  ungroup()%>%
+  # add one column to indicate whether an individual was actually seen during a survey
+  mutate(survey.sighting = ifelse(!(is.na(likely_band)), "T", "F"))
 
 # Merge the male and female resighting datasets with states 
 br.survey.states <- bind_rows(br.survey.states.m, br.survey.states.f)
@@ -378,26 +385,28 @@ write_csv(br.survey.states, paste0(local.data,"/breeding_survival/SAVS_resightin
 
 # Plot resightings with new states ----
 male_res_sta <- ggplot() + 
-  geom_tile(data = br.survey.states.m, aes(x= as.factor(date), y = likely_band, fill = state), colour = "white") + 
+  geom_tile(data = br.survey.states.m, aes(x= as.factor(date), y = likely_band, fill = state, colour = factor(sighted)), linewidth = 0.2) + 
   scale_fill_discrete(labels = c("breeding" = "Breeding", "prebreeding" = "Prebreeding",
                                "postbreeding" = "Postbreeding", "fledgling care" = "Fledgling care",
                                "nestling care" = "Nestling care",
                                "preparation" = "Incubation\n & nest bulding"))+
+  scale_colour_manual(values = c("2" = "firebrick", "1" = "white"), labels = c("2" = "seen", "1" = "not seen"))
   labs(fill = "Period",
        title  = "(a) Male resightings") + 
-  theme(axis.text = element_blank(),
+  theme(#axis.text = element_blank(),
         axis.title = element_blank(),
         text = element_text(size = 11))
 
 female_res_sta <- ggplot() + 
-  geom_tile(data = br.survey.states.f, aes(x= as.factor(date), y = likely_band, fill = state), colour = "white") + 
+  geom_tile(data = br.survey.states.f, aes(x= as.factor(date), y = likely_band, fill = state, colour = factor(sighted)), linewidth = 0.2) + 
   scale_fill_discrete(labels = c("breeding" = "Breeding", "prebreeding" = "Prebreeding",
                                  "postbreeding" = "Postbreeding", "fledgling care" = "Fledgling care",
                                  "nestling care" = "Nestling care",
                                  "preparation" = "Incubation\n & nest bulding"))+
+  scale_colour_manual(values = c("2" = "firebrick", "1" = "white"), labels = c("2" = "seen", "1" = "not seen"))
   labs(fill = "Period",
        title  = "(b) Female resightings") +
-  theme(axis.text = element_blank(),
+  theme(#axis.text = element_blank(),
         axis.title = element_blank(),
         text = element_text(size = 11))
 
