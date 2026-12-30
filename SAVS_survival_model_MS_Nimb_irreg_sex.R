@@ -102,9 +102,17 @@ multistate <- nimbleCode({
     beta0_post[s] ~ dnorm(3.9, sd = 1.5)
     beta0_winter[s] ~ dnorm(0, sd = 1.5)
   }
+  
   beta.sex_breed ~ dnorm(0, sd = 1.5)
   beta.sex_post ~ dnorm(0, sd = 1.5)
   beta.sex_winter ~ dnorm(0, sd = 1.5)
+
+  # Detection priors
+  for (s in 1:5) {
+    beta0_p[s] ~ dnorm(0, sd = 1.5)
+  }
+  
+  beta.sex_p ~ dnorm(0, sd = 1.5)
   
   # Breeding season: individual x state daily survival and transition matrices
   for (i in 1:n.ind) {
@@ -214,20 +222,35 @@ multistate <- nimbleCode({
     }
   }
   
-  # Observation model: same stage-specific detection as original
-  for (s in 1:5) {
-    p[s] ~ dunif(0,1)
-    omega[s,1] <- 1-p[s]
-    for (o in 2:6) omega[s,o] <- equals(s+1,o) * p[s]
+  # Observation model
+  # Shared sex effect for detection probability in each period; stage-specific intercepts.
+  # beta.sex is on the logit scale and represents female relative to male.
+  for (i in 1:n.ind) {
+    for (s in 1:5) {
+      logit(p[i,s]) <- beta0_p[s] + beta.sex_p * sex[i]
+      
+      omega[i,s,1] <- 1 - p[i,s]
+      
+      for (o in 2:6) {
+        omega[i,s,o] <- equals(s+1,o) * p[i,s]
+      }
+    }
   }
-  omega[6,1] <- 1
-  for (o in 2:6) omega[6,o] <- 0
+  
+  # Dead individuals cannot be detected
+  for (i in 1:n.ind) {
+    omega[i,6,1] <- 1
+    
+    for (o in 2:6) {
+      omega[i,6,o] <- 0
+    }
+  }
   
   # dDHMM likelihood
   for (i in 1:n.ind) {
     y[i,first[i]:n.occasions] ~ dDHMM(
       init = init_state[i,1:6],
-      probObs = omega[1:6,1:6],
+      probObs = omega[i,1:6,1:6],
       probTrans = gamma_t[i,1:6,1:6,first[i]:(n.occasions-1)],
       len = n.occasions-first[i]+1,
       checkRowSums = 0
@@ -262,7 +285,8 @@ inits <- function() {
     beta.sex_breed = rnorm(1, 0, 0.2),
     beta.sex_post = rnorm(1, 0, 0.2),
     beta.sex_winter = rnorm(1, 0, 0.2),
-    p = runif(5, 0.3, 0.8),
+    beta0_p = rnorm(5, qlogis(0.5), 0.3),
+    beta.sex_p = rnorm(1, 0, 0.2),
     g_breed = g_breed_init * runif(20, 0.5, 1.5)
   )
 }
@@ -272,14 +296,13 @@ parameters.to.save <- c(
   "beta0_breed", "beta.sex_breed",
   "beta0_post", "beta.sex_post",
   "beta0_winter", "beta.sex_winter",
-  "phi_breed", "phi_post", "phi_winter",
   "psi_breed", "psi_post",
-  "p"
+  "p", "beta0_p", "beta.sex_p"
 )
 
 
 # MCMC settings ----
-n.iter <- 20000
+n.iter <- 10000
 n.burnin <- 1000
 n.chains <- 2
 
@@ -302,7 +325,7 @@ mcmc.multi.state <- nimbleMCMC(
 # )
 
 # load the model ----
-mcmc.multi.state<- readRDS(paste0(local_data, "/breeding_survival/model_outputs/multi_state_daily_matrix_sex.rds"))
+#mcmc.multi.state<- readRDS(paste0(local_data, "/breeding_survival/model_outputs/multi_state_daily_matrix_sex.rds"))
 
 # Summarize and visualize output ----
 mcmc.ms <- MCMCsummary(object = mcmc.multi.state, round = 4)

@@ -293,7 +293,9 @@ br.survey.states.f <- br.survey.ex %>%
   group_by(band_id, state_id) %>%
   mutate(start_time = min(date),
          end_time = max(date)) %>%
-  ungroup() 
+  ungroup() %>%
+ # We also add a sex column
+ mutate(sex = "F")
 
 # Now we can assign states to males
 br.survey.states.m <- br.survey.ex %>%
@@ -347,7 +349,9 @@ br.survey.states.m <- br.survey.ex %>%
          end_time = max(date)) %>%
   ungroup()%>%
   # add one column to indicate whether an individual was actually seen during a survey
-  mutate(survey.sighting = ifelse(!(is.na(likely_band)), "T", "F"))
+  # We also add a sex column
+  mutate(survey.sighting = ifelse(!(is.na(likely_band)), "T", "F"), 
+         sex = "M")
 
 # Merge the male and female resighting datasets with states 
 br.survey.states <- bind_rows(br.survey.states.m, br.survey.states.f)
@@ -390,7 +394,8 @@ male_res_sta <- ggplot() +
                                "postbreeding" = "Postbreeding", "fledgling care" = "Fledgling care",
                                "nestling care" = "Nestling care",
                                "preparation" = "Incubation\n & nest bulding"))+
-  scale_colour_manual(values = c("2" = "firebrick", "1" = "white"), labels = c("2" = "seen", "1" = "not seen"))
+  scale_colour_manual(values = c("2" = "black", "1" = "white"), labels = c("2" = "seen", "1" = "not seen"),
+                      guide = guide_legend(override.aes = list(fill = "#F5F5F5")))+
   labs(fill = "Period",
        title  = "(a) Male resightings") + 
   theme(#axis.text = element_blank(),
@@ -403,7 +408,8 @@ female_res_sta <- ggplot() +
                                  "postbreeding" = "Postbreeding", "fledgling care" = "Fledgling care",
                                  "nestling care" = "Nestling care",
                                  "preparation" = "Incubation\n & nest bulding"))+
-  scale_colour_manual(values = c("2" = "firebrick", "1" = "white"), labels = c("2" = "seen", "1" = "not seen"))
+  scale_colour_manual(values = c("2" = "black", "1" = "white"), labels = c("2" = "seen", "1" = "not seen"),
+                      guide = guide_legend(override.aes = list(fill = "#F5F5F5")))+
   labs(fill = "Period",
        title  = "(b) Female resightings") +
   theme(#axis.text = element_blank(),
@@ -416,6 +422,4 @@ ggsave(plot = res_states , device = "png" ,filename = "Resightings_states.png", 
 
 # Save the the processed data ---
 write_csv(br.survey.states, paste0(local.data,"/breeding_survival/SAVS_resightings_pro.csv"))
-
-
 

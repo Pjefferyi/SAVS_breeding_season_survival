@@ -80,7 +80,7 @@ stages_p <- detec_hist %>% arrange(date) %>%
                             period == "postbreeding" ~ 3)) %>% pull(period)
 
 # We won't need the first occasion the survival probability (applies to intervals)
-stages_surv <- stages[2:length(stages)]
+stages_surv <- stages_p [2:length(stages_p )]
 
 # Find the first sighting of each inidviduals including outside of surveys ----
 est.arrival <- read.csv(paste0(local_data,"/breeding_survival/SAVS_first_sightings.csv"))
